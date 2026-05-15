@@ -154,12 +154,27 @@ def extract_faces(img):
         return []
 
 
+knn_model = None
+
+def get_model():
+    global knn_model
+    if knn_model is None:
+        try:
+            knn_model = joblib.load('static/face_recognition_model.pkl')
+        except:
+            return None
+    return knn_model
+
+
 def identify_face(facearray):
-    model = joblib.load('static/face_recognition_model.pkl')
-    return model.predict(facearray)
+    m = get_model()
+    if m is not None:
+        return m.predict(facearray)
+    return None
 
 
 def train_model():
+    global knn_model
     faces = []
     labels = []
     userlist = os.listdir(FACES_DIR)
@@ -175,6 +190,7 @@ def train_model():
         knn = KNeighborsClassifier(n_neighbors=5)
         knn.fit(faces, labels)
         joblib.dump(knn, 'static/face_recognition_model.pkl')
+        knn_model = knn
 
 
 def extract_attendance():
@@ -277,11 +293,19 @@ def deletefolder(duser):
 
 # ==================== ROUTES ====================
 
-def detect_webcams(max_index=10):
-    """Detect available webcams by probing indices 0 to max_index."""
+webcams_cache = None
+webcams_cache_time = 0
+
+def detect_webcams():
+    """Detect available webcams by probing indices once and caching."""
+    global webcams_cache, webcams_cache_time
+    if webcams_cache is not None and time.time() - webcams_cache_time < 30:
+        return webcams_cache
+
     available = []
     # Check /dev/video* on Linux for additional info
     video_devices = sorted(glob.glob('/dev/video*'))
+    max_index = max(3, len(video_devices) if video_devices else 3)
 
     for i in range(max_index):
         cap = cv2.VideoCapture(i)
@@ -299,6 +323,9 @@ def detect_webcams(max_index=10):
         else:
             if cap is not None:
                 cap.release()
+    
+    webcams_cache = available
+    webcams_cache_time = time.time()
     return available
 
 
@@ -350,6 +377,7 @@ def listusers():
 
 @app.route('/deleteuser', methods=['GET'])
 def deleteuser():
+    global knn_model
     duser = request.args.get('user')
 
     # Remove from students.csv
@@ -365,6 +393,7 @@ def deleteuser():
     if os.listdir(FACES_DIR) == []:
         if os.path.exists('static/face_recognition_model.pkl'):
             os.remove('static/face_recognition_model.pkl')
+            knn_model = None
     else:
         try:
             train_model()
@@ -419,8 +448,13 @@ def start():
                 cv2.rectangle(frame, (x, y), (x+w, y+h), (86, 32, 251), 2)
                 cv2.rectangle(frame, (x, y), (x+w, y-40), (86, 32, 251), -1)
                 face = cv2.resize(frame[y:y+h, x:x+w], (50, 50))
-                identified_folder = identify_face(face.reshape(1, -1))[0]
-                result, student = add_attendance(identified_folder)
+                identified_folder = identify_face(face.reshape(1, -1))
+                if identified_folder is not None:
+                    identified_folder = identified_folder[0]
+                    result, student = add_attendance(identified_folder)
+                else:
+                    identified_folder = 'Unknown'
+                    result, student = 'error', None
 
                 if student:
                     display_name = f"{student['FirstName']} {student['LastName']}".strip()

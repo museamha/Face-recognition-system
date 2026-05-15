@@ -1,2 +1,4 @@
 StudentID,FirstName,MiddleName,LastName,Age,Gender,Class,Section,FolderName,RegisteredDate
-1,muse,debru,amha,18,Male,11,c,muse_1,2026-05-15
+1,muse,debru,amha,18.0,Male,11.0,c,muse_1,2026-05-15
+2,muse,,,,,,,muse_2,2026-05-15
+3,34,,,,,,,34_3,2026-05-15
